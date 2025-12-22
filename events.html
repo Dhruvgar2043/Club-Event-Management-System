@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upcoming Events - COSC Club</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <h1>Upcoming Events</h1>
+        <nav>
+            <ul>
+                <li><a href="index.html">Home</a></li>
+                <li><a href="events.html">Events</a></li>
+                <li><a href="membership.html">Membership</a></li>
+                <li><a href="login.html">Login</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <section class="events-list">
+            <h2>Our Latest Events</h2>
+            <div class="event" id="event1">
+                <h3>Club Networking Night</h3>
+                <p>Date: 15th December 2024</p>
+                <p>Location: University Auditorium</p>
+                <button class="btn" onclick="registerForEvent('Club Networking Night')">Register</button>
+            </div>
+
+            <div class="event" id="event2">
+                <h3>End-of-Semester Gala</h3>
+                <p>Date: 22nd December 2024</p>
+                <p>Location: Main Hall</p>
+                <button class="btn" onclick="registerForEvent('End-of-Semester Gala')">Register</button>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>&copy; 2024 COSC Club. All rights reserved.</p>
+    </footer>
+
+    <script src="scripts.js"></script>
+</body>
+</html>
