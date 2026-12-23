@@ -53,6 +53,8 @@ Local email previews stay on your machine. Anyone with access to the preview dir
 
 Run `python -m unittest discover -s tests -v` from the activated environment. On Windows you can use `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`. Tests use temporary storage and disable SMTP.
 
+For a browser check, install Google Chrome and run `python -m pip install playwright==1.62.0`, then `python -m tests.browser` with port 8000 free. It starts its own temporary server and checks signup, scheduling and mobile reservations.
+
 ## Background
 
 This started as a CS3506 team project at Algoma University. The [coursework notes](docs/coursework.md) explain the original design and how this version differs. See the [operator guide](docs/operations.md) before configuring email or hosting the app. This version targets a local, single-process installation.
