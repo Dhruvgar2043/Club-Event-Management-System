@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import os
 import re
 import secrets
 import time
@@ -10,10 +9,11 @@ from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
 
 from . import mail
 from .database import connect, one
+from .settings import public_url
 from .views import action, page, redirect
 
 router = APIRouter()
-URL = os.getenv("CLUB_URL", "http://127.0.0.1:8000").rstrip("/")
+URL = public_url()
 EMAIL = '<label>Email<input type="email" name="email" maxlength="254" autocomplete="email" required></label>'
 PASSWORD = '<label>Password<input type="password" name="password" maxlength="256" autocomplete="current-password" required></label>'
 

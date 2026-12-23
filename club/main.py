@@ -1,7 +1,7 @@
+import logging
 from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import auth, events, reports
 from .database import initialize
+from .settings import trusted_hosts
 from .views import page, redirect
 
 
@@ -21,7 +22,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=[urlsplit(auth.URL).hostname])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts(auth.URL))
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
 for module in (auth, events, reports):
     app.include_router(module.router)
@@ -32,6 +33,8 @@ async def protect(request: Request, call_next):
     if request.method == "POST" and request.headers.get("origin") != auth.URL:
         return page("Request blocked", "<p>Open the club site at its configured address.</p>", status=403)
     response = await call_next(request)
+    if response.status_code == 400 and request.method == "GET":
+        logging.getLogger("uvicorn.error").warning("Rejected request host: %r", request.headers.get("host", "")[:180])
     response.headers.update({
         "Cache-Control": "no-store",
         "Referrer-Policy": "same-origin",

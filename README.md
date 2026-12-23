@@ -4,6 +4,18 @@ A small web app for running a campus club. Students can join, find events and re
 
 The app uses Python, FastAPI and SQLite. Pages render on the server, so there’s no frontend build step. The only browser script handles the one-time link used for joining and password recovery.
 
+## Run in GitHub Codespaces
+
+In the Codespaces terminal, run:
+
+```bash
+python -m pip install -r requirements.txt
+unset CLUB_URL
+python -m uvicorn club.main:app --host 0.0.0.0 --port 8000
+```
+
+Open **Ports → 8000 → Open in Browser**. Keep the port private. The app uses the current Codespace’s HTTPS address for forms and email links. Local email previews are in `data/outbox/` in the Codespaces Explorer. Use the Linux officer command below in a second terminal.
+
 ## Run locally
 
 Use Python 3.12. From the repository root on Windows, open PowerShell and run:
