@@ -1,0 +1,64 @@
+from contextlib import asynccontextmanager
+from html import escape
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import auth, events, reports
+from .database import initialize
+from .views import page, redirect
+
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize()
+    yield
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=[urlsplit(auth.URL).hostname])
+app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
+for module in (auth, events, reports):
+    app.include_router(module.router)
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    if request.method == "POST" and request.headers.get("origin") != auth.URL:
+        return page("Request blocked", "<p>Open the club site at its configured address.</p>", status=403)
+    response = await call_next(request)
+    response.headers.update({
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    })
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return page("Check your entries", "<p>Review the required fields and try again.</p>", status=422)
+
+
+@app.exception_handler(HTTPException)
+async def problem(request, exc):
+    return page("Couldn’t complete that request", f"<p>{escape(str(exc.detail))}</p>"
+                '<a href="/">Return home</a>', status=exc.status_code)
+
+
+# Preserve bookmarks from the original static site.
+def forward(destination):
+    def route():
+        return redirect(destination)
+    return route
+
+
+for old, new in {"index": "/", "membership": "/join", "login": "/login",
+                 "forgot-password": "/forgot", "events": "/events"}.items():
+    app.add_api_route(f"/{old}.html", forward(new))

@@ -1,0 +1,54 @@
+* { box-sizing: border-box; }
+:root {
+  --ink: #162d30;
+  --green: #006557;
+  --line: #cbd9d6;
+  font: 17px/1.55 system-ui, sans-serif;
+  color: var(--ink);
+  background: #f6f8f4;
+}
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+header { background: var(--ink); }
+nav, main, footer { width: min(100% - 2rem, 61rem); margin: 0 auto; }
+nav, article { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+nav { padding: 1rem 0; }
+nav a { color: white; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+.brand { font-size: 1.4rem; font-weight: 800; margin-right: auto; }
+.brand span { color: #a6e7b5; }
+nav button { background: transparent; border: 1px solid #8aa7a4; }
+main { flex: 1; padding: clamp(1rem, 5vw, 3.5rem) 0; overflow-wrap: anywhere; }
+h1, h2 { line-height: 1.15; letter-spacing: -.035em; }
+h1 { font-size: clamp(2rem, 5vw, 3.7rem); margin: 0 0 1.5rem; }
+h2 { margin-top: 2rem; }
+article, section, details, .scroll {
+  background: white; border: 1px solid var(--line); border-radius: .9rem;
+  margin: 1rem 0; padding: clamp(1rem, 3vw, 1.75rem);
+}
+article { justify-content: space-between; }
+article > div { min-width: 0; }
+article h2, section h2, article p { margin: .4rem 0; }
+.intro { max-width: 38ch; font-size: 1.3rem; }
+a, summary, small { color: var(--green); font-weight: 650; }
+small { letter-spacing: .03em; }
+button, input, select { font: inherit; padding: .65rem .9rem; border-radius: .5rem; }
+button, summary { cursor: pointer; }
+button { background: var(--green); border: 0; color: white; font-weight: 600; }
+button:hover { background: #10493f; }
+label { display: block; font-weight: 600; margin-bottom: 1rem; }
+input:not([type=checkbox]), select {
+  display: block; width: min(100%, 29rem); min-width: 0;
+  border: 1px solid #79908c; margin-top: .25rem; background: white;
+}
+details form { margin-top: 1rem; }
+.scroll { overflow-x: auto; padding: 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .85rem; border-bottom: 1px solid var(--line); min-width: 7rem; }
+th { background: #e4efe9; }
+footer { padding: 1.5rem 0; border-top: 1px solid var(--line); font-size: .9rem; }
+@media print {
+  header, details, main > p { display: none; }
+  .scroll { overflow: visible; }
+  body { background: white; font-size: 10pt; }
+  td, th { min-width: 0; padding: .3rem; }
+}
