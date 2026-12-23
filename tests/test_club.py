@@ -33,7 +33,7 @@ class ForwardedClient(TestClient):
         return super().post(url, **kwargs)
 
 
-class ClubTests(unittest.TestCase):
+class ClubFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -74,6 +74,8 @@ class ClubTests(unittest.TestCase):
         self.assertEqual(result.status_code, 303)
         return officer
 
+
+class ClubTests(ClubFixture):
     def test_pages_and_bookmarks(self):
         for path in ["/", "/events", "/join", "/forgot", "/verify", "/login",
                      "/static/styles.css", "/static/verify.js"]:

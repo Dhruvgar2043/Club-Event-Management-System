@@ -30,7 +30,10 @@ def password_hash(password, salt=None):
 
 
 def current(db, request, *, required=True, admin=False):
-    user = one(db, """SELECT m.* FROM sessions s JOIN members m ON m.id=s.member
+    user = one(db, """SELECT m.*,
+                      (SELECT count(*) FROM inbox WHERE member=m.id AND seen=0) AS unread,
+                      (SELECT max(message) FROM inbox WHERE member=m.id) AS latest
+                      FROM sessions s JOIN members m ON m.id=s.member
                       WHERE s.digest=? AND s.expires>? AND m.active=1""",
                digest(request.cookies.get("session", "")), time.time())
     if not user and required:

@@ -58,3 +58,33 @@ CREATE TABLE IF NOT EXISTS mail (
 
 CREATE TABLE IF NOT EXISTS attempts (client TEXT, at INTEGER);
 CREATE INDEX IF NOT EXISTS recent ON attempts(at);
+
+-- A separate table lets existing calendars upgrade without rebuilding events.
+CREATE TABLE IF NOT EXISTS event_hosts (
+    event INTEGER PRIMARY KEY REFERENCES events,
+    member INTEGER NOT NULL REFERENCES members
+);
+CREATE VIEW IF NOT EXISTS hosted_events AS
+    SELECT e.*, m.id AS host_id, m.name AS host_name
+    FROM events e
+    LEFT JOIN event_hosts h ON h.event=e.id
+    LEFT JOIN members m ON m.id=h.member AND m.active=1 AND m.admin=1;
+
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY,
+    sender INTEGER REFERENCES members,
+    audience TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    event INTEGER REFERENCES events,
+    created INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS sent_messages ON messages(sender, id DESC);
+
+CREATE TABLE IF NOT EXISTS inbox (
+    member INTEGER NOT NULL REFERENCES members,
+    message INTEGER NOT NULL REFERENCES messages,
+    seen INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(member, message)
+);
+CREATE INDEX IF NOT EXISTS unread ON inbox(member) WHERE seen=0;

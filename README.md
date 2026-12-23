@@ -48,6 +48,21 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Use this exact address beca
 
 Local email previews stay on your machine. Anyone with access to the preview directory can use an unexpired link. Never expose that directory through a web server.
 
+## Messages and event hosts
+
+Open **Messages** after signing in. A number next to the tab shows unread messages when you load a page. Follow **View event** to find an upcoming event, or mark notices as read individually or together.
+
+| When this happens | Who gets an inbox message |
+| --- | --- |
+| An officer creates an event | All other active accounts |
+| Someone registers or leaves | The event host, unless it was their own reservation |
+| The time, venue or title changes | Active registered attendees |
+| The event is cancelled | Active registered attendees |
+
+Officers can open **Messages → Write a message** to contact one person or everyone else with an active account. **Sent** shows their own outgoing notes. Inbox messages stay inside the app. Email subscriptions are separate.
+
+The creating officer becomes the host. Other officers can help edit the schedule without changing who receives registration alerts. Older events have no recorded creator. Open **Manage → event title → Become event host** to claim an unassigned upcoming event. The database adds the new tables at startup and keeps existing reservations.
+
 ## Where to start reading
 
 | File | Responsibility |
@@ -55,6 +70,7 @@ Local email previews stay on your machine. Anyone with access to the preview dir
 | [club/main.py](club/main.py) | Application setup, request checks and links from the old site |
 | [club/auth.py](club/auth.py) | Membership, sessions and password recovery |
 | [club/events.py](club/events.py) | Scheduling, registration, attendance and announcements |
+| [club/messages.py](club/messages.py) | Inbox, delivery, unread status and officer messages |
 | [club/reports.py](club/reports.py) | Ledger entries and event totals |
 | [club/schema.sql](club/schema.sql) | Tables, constraints and indexes |
 | [club/views.py](club/views.py) and [static](club/static/) | Shared layout, forms, styles and verification script |

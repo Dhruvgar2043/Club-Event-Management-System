@@ -26,6 +26,8 @@ def action(url, label, fields=""):
 def page(title, body, member=None, status=200):
     if member:
         nav = '<a href="/account">My membership</a>'
+        badge = f' <span class="badge">{member["unread"]}</span>' if member["unread"] else ""
+        nav += f'<a href="/messages">Messages{badge}</a>'
         if member["admin"]:
             nav += '<a href="/manage">Manage</a><a href="/reports">Reports</a>'
         nav += action("/logout", "Sign out")

@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import auth, events, forms, reports
+from . import auth, events, forms, messages, reports
 from .database import initialize
 from .settings import trusted_hosts
 from .views import page, redirect
@@ -25,7 +25,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts(auth.URL))
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
-for module in (auth, events, reports):
+for module in (auth, events, messages, reports):
     app.include_router(module.router, dependencies=[Depends(forms.check_submission)])
 
 

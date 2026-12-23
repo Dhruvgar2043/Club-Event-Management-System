@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Path, Request
 
-from . import mail
+from . import mail, messages
 from .auth import URL, current
 from .database import connect, one
 from .views import ZONE, action, page, redirect, table, when
@@ -21,7 +21,7 @@ def events(request: Request):
         user = current(db, request, required=False)
         rows = db.execute("""
             SELECT e.*, count(r.member) AS booked, max(r.member=?) AS mine
-            FROM events e LEFT JOIN registrations r ON e.id=r.event
+            FROM hosted_events e LEFT JOIN registrations r ON e.id=r.event
             WHERE e.cancelled=0 AND e.starts>? GROUP BY e.id ORDER BY e.starts
         """, (user["id"] if user else 0, time.time())).fetchall()
     home = request.url.path == "/"
@@ -43,14 +43,27 @@ def events(request: Request):
             controls = action(path + "/register", "Register")
         else:
             controls = '<a href="/login">Sign in to register →</a>'
-        body += f"""<article><div><small>{when(event['starts'])}</small>
-        <h2>{escape(event['title'])}</h2><p>{escape(event['venue'])} · {left} spots left</p></div>
+        host = host_label(event) if user else ""
+        body += f"""<article id="event-{event['id']}"><div><small>{when(event['starts'])}</small>
+        <h2>{escape(event['title'])}</h2><p>{escape(event['venue'])} · {left} spots left</p>{host}</div>
         <div>{controls}</div></article>"""
     return page("COSC Club" if home else "Upcoming events", body, user)
 
 
+def host_label(event):
+    return f"<div>Event host: {escape(event['host_name'] or 'Unassigned')}</div>"
+
+
+def notify_host(db, event, member, joined):
+    if event["host_id"] and event["host_id"] != member["id"]:
+        verb = "joined" if joined else "left"
+        messages.deliver(db, [event["host_id"]], "New registration" if joined else "Registration cancelled",
+                         f"{member['name']} {verb} {event['title']} · {when(event['starts'])}",
+                         event=event["id"])
+
+
 def get_event(db, event_id):
-    event = one(db, "SELECT * FROM events WHERE id=?", event_id)
+    event = one(db, "SELECT * FROM hosted_events WHERE id=?", event_id)
     if not event:
         raise HTTPException(404, "Event not found.")
     return event
@@ -68,7 +81,9 @@ def registration(event_id: RecordID, request: Request, tasks: BackgroundTasks):
             raise HTTPException(409, "Registration has closed.")
         pair = (event_id, user["id"])
         if request.url.path.endswith("/cancel"):
-            db.execute("DELETE FROM registrations WHERE event=? AND member=?", pair)
+            removed = db.execute("DELETE FROM registrations WHERE event=? AND member=?", pair)
+            if removed.rowcount:
+                notify_host(db, event, user, joined=False)
         else:
             count = one(db, "SELECT count(*) FROM registrations WHERE event=?", event_id)[0]
             if count >= event["capacity"]:
@@ -76,6 +91,7 @@ def registration(event_id: RecordID, request: Request, tasks: BackgroundTasks):
             result = db.execute("INSERT OR IGNORE INTO registrations(event,member) VALUES(?,?)", pair)
             if not result.rowcount:
                 raise HTTPException(409, "You're already registered.")
+            notify_host(db, event, user, joined=True)
             mail.queue(db, user["email"], "Registration confirmed",
                        f"{event['title']} at {event['venue']} · {when(event['starts'])}")
             tasks.add_task(mail.flush)
@@ -92,7 +108,7 @@ def manage(request: Request):
         <label>Capacity<input required type="number" name="capacity" min="1" max="10000"></label>"""
         body = "<section><h2>Schedule an event</h2>" + action("/manage/events", "Create event", fields) + "</section>"
         body += "<h2>Events</h2>"
-        for event in db.execute("SELECT * FROM events ORDER BY starts DESC"):
+        for event in db.execute("SELECT * FROM hosted_events ORDER BY starts DESC"):
             path = f"/manage/{event['id']}"
             link = f'<a href="{path}">{escape(event["title"])}</a>'
             if event["cancelled"]:
@@ -100,7 +116,7 @@ def manage(request: Request):
             button = ""
             if not event["cancelled"] and not event["announced"] and event["starts"] > time.time():
                 button = action(path + "/announce", "Email subscribers")
-            body += f"<article><div>{link}<p>{when(event['starts'])}</p></div>{button}</article>"
+            body += f"<article><div>{link}<p>{when(event['starts'])}</p>{host_label(event)}</div>{button}</article>"
         body += "<h2>Members</h2>"
         rows = []
         for m in db.execute("SELECT * FROM members ORDER BY name"):
@@ -124,8 +140,13 @@ def status(request: Request, member_id: RecordID, change: str):
         if change == "pause":
             db.execute("DELETE FROM sessions WHERE member=?", (member_id,))
             db.execute("DELETE FROM links WHERE email=(SELECT email FROM members WHERE id=?)", (member_id,))
+            now = time.time()
+            member = one(db, "SELECT id,name FROM members WHERE id=?", member_id)
+            for event in db.execute("""SELECT e.* FROM hosted_events e JOIN registrations r ON r.event=e.id
+                                       WHERE r.member=? AND e.starts>? AND e.cancelled=0""", (member_id, now)):
+                notify_host(db, event, member, joined=False)
             db.execute("""DELETE FROM registrations WHERE member=? AND
-                        event IN (SELECT id FROM events WHERE starts>?)""", (member_id, time.time()))
+                        event IN (SELECT id FROM events WHERE starts>? AND cancelled=0)""", (member_id, now))
     return redirect("/manage")
 
 
@@ -146,10 +167,15 @@ def start_time(starts, title, venue):
 def create(request: Request, title: str = Form(max_length=100), venue: str = Form(max_length=120),
            starts: str = Form(), capacity: int = Form(ge=1, le=10000)):
     with connect() as db:
-        current(db, request, admin=True)
+        db.execute("BEGIN IMMEDIATE")
+        host = current(db, request, admin=True)
         stamp = start_time(starts, title, venue)
-        db.execute("INSERT INTO events(title,venue,starts,capacity) VALUES(?,?,?,?)",
-                   (title.strip(), venue.strip(), stamp, capacity))
+        event_id = db.execute("INSERT INTO events(title,venue,starts,capacity) VALUES(?,?,?,?)",
+                              (title.strip(), venue.strip(), stamp, capacity)).lastrowid
+        db.execute("INSERT INTO event_hosts(event,member) VALUES(?,?)", (event_id, host["id"]))
+        messages.deliver(db, messages.active_members(db, host["id"]), f"New event: {title.strip()}",
+                         f"{host['name']} is hosting at {venue.strip()} · {when(stamp)}. "
+                         "Check the Events tab to reserve your spot.", event=event_id)
     return redirect("/manage")
 
 
@@ -181,9 +207,12 @@ def roster(request: Request, event_id: RecordID):
         rows = db.execute("""SELECT m.id, m.name, r.attended FROM registrations r
                            JOIN members m ON r.member=m.id WHERE event=? ORDER BY m.name""", (event_id,))
         body = f"<p>{when(event['starts'])} · {escape(event['venue'])}</p>"
+        body += host_label(event)
         if event["cancelled"]:
             return page(event["title"], body + "<strong>Cancelled</strong>", user)
         if event["starts"] > time.time():
+            if not event["host_id"]:
+                body += action(f"/manage/{event_id}/claim", "Become event host")
             local = datetime.fromtimestamp(event["starts"], ZONE).strftime("%Y-%m-%dT%H:%M")
             fields = f"""<label>Name<input name="title" required value="{escape(event['title'])}"></label>
             <label>Location<input name="venue" required value="{escape(event['venue'])}"></label>
@@ -212,9 +241,10 @@ def check_in(request: Request, event_id: RecordID, member_id: RecordID, present:
     return redirect(f"/manage/{event_id}")
 
 
-def notify_attendees(db, event_id, message):
-    recipients = db.execute("""SELECT email FROM members m JOIN registrations r ON m.id=r.member
-                               WHERE r.event=? AND m.active=1""", (event_id,))
+def notify_attendees(db, event_id, subject, message):
+    recipients = db.execute("""SELECT m.id, m.email FROM members m JOIN registrations r ON m.id=r.member
+                               WHERE r.event=? AND m.active=1""", (event_id,)).fetchall()
+    messages.deliver(db, [row["id"] for row in recipients], subject, message, event=event_id)
     for recipient in recipients:
         mail.queue(db, recipient["email"], "COSC event update", message)
 
@@ -238,7 +268,10 @@ def edit(request: Request, event_id: RecordID, tasks: BackgroundTasks, title: st
             raise HTTPException(409, "Capacity cannot drop below the number already registered.")
         db.execute("UPDATE events SET title=?,venue=?,starts=?,capacity=? WHERE id=?",
                    (title.strip(), venue.strip(), stamp, capacity, event_id))
-        notify_attendees(db, event_id, f"Updated: {old['title']}\n{title} · {venue} · {when(stamp)}")
+        if (old["title"], old["venue"], old["starts"]) != (title.strip(), venue.strip(), stamp):
+            notify_attendees(db, event_id, f"Event updated: {old['title']}",
+                             f"Updated: {title.strip()} · {venue.strip()} · {when(stamp)}. "
+                             "Your registration is still valid.")
         tasks.add_task(mail.flush)
     return redirect(f"/manage/{event_id}")
 
@@ -250,6 +283,22 @@ def cancel(request: Request, event_id: RecordID, tasks: BackgroundTasks, confirm
         if not confirm:
             raise HTTPException(400, "Confirm cancellation first.")
         db.execute("UPDATE events SET cancelled=1 WHERE id=?", (event_id,))
-        notify_attendees(db, event_id, f"Cancelled: {event['title']} · {when(event['starts'])}")
+        notify_attendees(db, event_id, "Event cancelled",
+                         f"Cancelled: {event['title']} · {when(event['starts'])}. "
+                         "You were registered for this event. No action is needed.")
         tasks.add_task(mail.flush)
     return redirect("/manage")
+
+
+@router.post("/manage/{event_id}/claim")
+def claim(request: Request, event_id: RecordID):
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        host = current(db, request, admin=True)
+        event = get_event(db, event_id)
+        if event["host_id"] or event["cancelled"] or event["starts"] <= time.time():
+            raise HTTPException(409, "Only an upcoming event without a host can be claimed.")
+        db.execute("""INSERT INTO event_hosts(event,member) VALUES(?,?)
+                      ON CONFLICT(event) DO UPDATE SET member=excluded.member""",
+                   (event_id, host["id"]))
+    return redirect(f"/manage/{event_id}")

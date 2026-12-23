@@ -52,3 +52,20 @@ footer { padding: 1.5rem 0; border-top: 1px solid var(--line); font-size: .9rem;
   body { background: white; font-size: 10pt; }
   td, th { min-width: 0; padding: .3rem; }
 }
+
+.badge {
+  display: inline-block; padding: .1rem .5rem; border-radius: 1rem;
+  font-size: .8rem; color: var(--ink); background: #a6e7b5;
+}
+.tools { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.tools:not(:empty) { margin: 1rem 0; }
+.message { display: block; }
+.message h2 { font-size: 1.3rem; }
+.message.fresh { border-left: .3rem solid var(--green); }
+.message p { white-space: pre-wrap; }
+.message .tools { margin-bottom: 0; }
+textarea {
+  display: block; width: 100%; resize: vertical; font: inherit; padding: .75rem;
+  border: 1px solid #79908c; border-radius: .5rem; margin-top: .25rem;
+}
+article:target { outline: 2px solid var(--green); }
