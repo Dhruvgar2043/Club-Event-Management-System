@@ -1,8 +1,9 @@
 import time
 from datetime import datetime
 from html import escape
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Path, Request
 
 from . import mail
 from .auth import URL, current
@@ -10,6 +11,7 @@ from .database import connect, one
 from .views import ZONE, action, page, redirect, table, when
 
 router = APIRouter()
+RecordID = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
 
 @router.get("/")
@@ -56,7 +58,7 @@ def get_event(db, event_id):
 
 @router.post("/events/{event_id}/register")
 @router.post("/events/{event_id}/cancel")
-def registration(event_id: int, request: Request, tasks: BackgroundTasks):
+def registration(event_id: RecordID, request: Request, tasks: BackgroundTasks):
     with connect() as db:
         # Serialize the capacity check and insert, even for the last free seat.
         db.execute("BEGIN IMMEDIATE")
@@ -110,7 +112,7 @@ def manage(request: Request):
 
 
 @router.post("/members/{member_id}/{change}")
-def status(request: Request, member_id: int, change: str):
+def status(request: Request, member_id: RecordID, change: str):
     if change not in ("pause", "resume"):
         raise HTTPException(404)
     with connect() as db:
@@ -152,14 +154,17 @@ def create(request: Request, title: str = Form(max_length=100), venue: str = For
 
 
 @router.post("/manage/{event_id}/announce")
-def announce(request: Request, event_id: int, tasks: BackgroundTasks):
+def announce(request: Request, event_id: RecordID, tasks: BackgroundTasks):
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         current(db, request, admin=True)
         event = get_event(db, event_id)
         if event["cancelled"] or event["announced"] or event["starts"] <= time.time():
             raise HTTPException(409, "This event was announced or has started.")
-        for m in db.execute("SELECT email FROM members WHERE active=1 AND announcements=1"):
+        subscribers = db.execute("SELECT email FROM members WHERE active=1 AND announcements=1").fetchall()
+        if not subscribers:
+            raise HTTPException(409, "No active members have opted in. Try again after someone subscribes.")
+        for m in subscribers:
             mail.queue(db, m["email"], "New COSC event",
                        f"{event['title']} · {event['venue']} · {when(event['starts'])}\n"
                        f"{URL}/events\nChange email preferences: {URL}/account", event["starts"])
@@ -169,7 +174,7 @@ def announce(request: Request, event_id: int, tasks: BackgroundTasks):
 
 
 @router.get("/manage/{event_id}")
-def roster(request: Request, event_id: int):
+def roster(request: Request, event_id: RecordID):
     with connect() as db:
         user = current(db, request, admin=True)
         event = get_event(db, event_id)
@@ -195,7 +200,7 @@ def roster(request: Request, event_id: int):
 
 
 @router.post("/manage/{event_id}/attendance/{member_id}")
-def check_in(request: Request, event_id: int, member_id: int, present: int = Form(ge=0, le=1)):
+def check_in(request: Request, event_id: RecordID, member_id: RecordID, present: int = Form(ge=0, le=1)):
     with connect() as db:
         current(db, request, admin=True)
         if get_event(db, event_id)["cancelled"]:
@@ -224,7 +229,7 @@ def upcoming(db, request, event_id):
 
 
 @router.post("/manage/{event_id}/edit")
-def edit(request: Request, event_id: int, tasks: BackgroundTasks, title: str = Form(max_length=100),
+def edit(request: Request, event_id: RecordID, tasks: BackgroundTasks, title: str = Form(max_length=100),
          venue: str = Form(max_length=120), starts: str = Form(), capacity: int = Form(ge=1, le=10000)):
     with connect() as db:
         old = upcoming(db, request, event_id)
@@ -239,7 +244,7 @@ def edit(request: Request, event_id: int, tasks: BackgroundTasks, title: str = F
 
 
 @router.post("/manage/{event_id}/cancel")
-def cancel(request: Request, event_id: int, tasks: BackgroundTasks, confirm: bool = Form(False)):
+def cancel(request: Request, event_id: RecordID, tasks: BackgroundTasks, confirm: bool = Form(False)):
     with connect() as db:
         event = upcoming(db, request, event_id)
         if not confirm:

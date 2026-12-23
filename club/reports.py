@@ -13,7 +13,7 @@ router = APIRouter()
 
 @router.post("/ledger")
 def record(request: Request, note: str = Form(max_length=160), amount: str = Form(),
-           kind: str = Form(), event: int = Form(ge=0)):
+           kind: str = Form(), event: int = Form(ge=0, le=2**63 - 1)):
     with connect() as db:
         user = current(db, request, admin=True)
         if not re.fullmatch(r"[0-9]{1,7}(?:\.[0-9]{1,2})?", amount) or not note.strip():

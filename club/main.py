@@ -60,7 +60,8 @@ async def invalid(request, exc):
 
 @app.exception_handler(HTTPException)
 async def problem(request, exc):
-    return page("Couldn’t complete that request", f"<p>{escape(str(exc.detail))}</p>"
+    title = "Access denied" if exc.status_code == 403 else "Couldn’t complete that request"
+    return page(title, f"<p>{escape(str(exc.detail))}</p>"
                 '<a href="/">Return home</a>', status=exc.status_code)
 
 
