@@ -4,6 +4,8 @@ from zoneinfo import ZoneInfo
 
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from .forms import form_key
+
 ZONE = ZoneInfo("America/Toronto")
 
 
@@ -16,6 +18,8 @@ def money(cents):
 
 
 def action(url, label, fields=""):
+    if key := form_key.get():
+        fields = f'<input type="hidden" name="club_form" value="{key}">' + fields
     return f'<form method="post" action="{url}">{fields}<button>{label}</button></form>'
 
 

@@ -1,15 +1,16 @@
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import auth, events, reports
+from . import auth, events, forms, reports
 from .database import initialize
 from .settings import trusted_hosts
 from .views import page, redirect
@@ -25,14 +26,22 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts(auth.URL))
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
 for module in (auth, events, reports):
-    app.include_router(module.router)
+    app.include_router(module.router, dependencies=[Depends(forms.check_submission)])
 
 
 @app.middleware("http")
 async def protect(request: Request, call_next):
-    if request.method == "POST" and request.headers.get("origin") != auth.URL:
-        return page("Request blocked", "<p>Open the club site at its configured address.</p>", status=403)
-    response = await call_next(request)
+    cookie = request.cookies.get(forms.COOKIE, "")
+    key = ""
+    if forms.forwarded():
+        key = cookie if forms.valid_key(cookie) else secrets.token_hex(32)
+    context = forms.form_key.set(key)
+    try:
+        response = await call_next(request)
+    finally:
+        forms.form_key.reset(context)
+    if key and key != cookie and response.headers.get("content-type", "").startswith("text/html"):
+        response.set_cookie(forms.COOKIE, key, httponly=True, secure=True, samesite="lax", path="/")
     if response.status_code == 400 and request.method == "GET":
         logging.getLogger("uvicorn.error").warning("Rejected request host: %r", request.headers.get("host", "")[:180])
     response.headers.update({
